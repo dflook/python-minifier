@@ -70,6 +70,8 @@ class MiniString(object):
                     unicode_value = ord(c)
                     if unicode_value <= 0x7F:
                         s += c
+                    elif unicode_value <= 0xFF:
+                        s += BACKSLASH + 'x' + format(unicode_value, '02x')
                     elif unicode_value <= 0xFFFF:
                         s += BACKSLASH + 'u' + format(unicode_value, '04x')
                     else:
@@ -102,6 +104,8 @@ class MiniString(object):
                     unicode_value = ord(c)
                     if unicode_value <= 0x7F:
                         s += c
+                    elif unicode_value <= 0xFF:
+                        s += BACKSLASH + 'x' + format(unicode_value, '02x')
                     elif unicode_value <= 0xFFFF:
                         s += BACKSLASH + 'u' + format(unicode_value, '04x')
                     else:
@@ -145,35 +149,54 @@ class MiniBytes(object):
         return s
 
     def to_short(self):
-        b = ''
-
-        for c in self._b:
-            if c == b'\\':
-                b += BACKSLASH
-            elif c == b'\n':
-                b += BACKSLASH + 'n'
-            elif c == self.quote:
-                b += BACKSLASH + self.quote
-            else:
-                if c >= 128:
-                    b += BACKSLASH + chr(c)
-                else:
-                    b += chr(c)
-
-        return b
+        return self._escape({
+            '\n': BACKSLASH + 'n',
+            '\\': BACKSLASH + BACKSLASH,
+            '\a': BACKSLASH + 'a',
+            '\b': BACKSLASH + 'b',
+            '\f': BACKSLASH + 'f',
+            '\r': BACKSLASH + 'r',
+            '\t': BACKSLASH + 't',
+            '\v': BACKSLASH + 'v',
+            self.quote[0]: BACKSLASH + self.quote[0]
+        })
 
     def to_long(self):
+        # A raw newline is allowed between long quotes, so it does not need escaping
+        return self._escape({
+            '\\': BACKSLASH + BACKSLASH,
+            '\a': BACKSLASH + 'a',
+            '\b': BACKSLASH + 'b',
+            '\f': BACKSLASH + 'f',
+            '\r': BACKSLASH + 'r',
+            '\t': BACKSLASH + 't',
+            '\v': BACKSLASH + 'v',
+            self.quote[0]: BACKSLASH + self.quote[0]
+        })
+
+    def _escape(self, escaped):
+        """
+        Escape each byte for inclusion in a bytes literal
+
+        Iterating a bytes object yields ints in Python 3 but single character
+        strings in Python 2, so take a one byte slice and use its ordinal, which
+        behaves the same on both.
+
+        A bytes literal may only contain ASCII, and anything outside the
+        printable range has to be written as an escape.
+        """
+
         b = ''
 
-        for c in self._b:
-            if c == b'\\':
-                b += BACKSLASH
-            elif c == self.quote:
-                b += BACKSLASH + self.quote
+        for i in range(len(self._b)):
+            value = ord(self._b[i:i + 1])
+            char = chr(value)
+
+            if char in escaped:
+                b += escaped[char]
+            elif 0x20 <= value < 0x7F:
+                b += char
             else:
-                if c >= 128:
-                    b += BACKSLASH + chr(c)
-                else:
-                    b += chr(c)
+                b += BACKSLASH + 'x' + format(value, '02x')
 
         return b
